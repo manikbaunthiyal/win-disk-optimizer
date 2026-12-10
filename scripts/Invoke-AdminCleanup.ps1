@@ -89,7 +89,17 @@ if ($orphans.Count -gt 0) {
 
 # 2. DISM Component Store cleanup (WinSxS)
 if (-not $SkipDism) {
+    $pendingReboot = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootInProgress',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    ) | Where-Object { Test-Path -LiteralPath $_ }
+
     Write-Host "`n[2/4] Running DISM Component Store cleanup..." -ForegroundColor Yellow
+    if ($pendingReboot.Count -gt 0) {
+        Write-Host "Notice: A Windows reboot is pending; DISM may take longer or defer pending packages until after restart." -ForegroundColor DarkYellow
+    }
+    Write-Host "Note: DISM commonly pauses visibly at 5.2% or ~20% for 2-10 minutes while TiWorker prunes WinSxS packages (progress is logged to C:\Windows\Logs\CBS\CBS.log). Do not close this window." -ForegroundColor Gray
     if ($PSCmdlet.ShouldProcess('WinSxS Component Store', 'Dism.exe /Online /Cleanup-Image /StartComponentCleanup')) {
         & Dism.exe /Online /Cleanup-Image /StartComponentCleanup
     }
