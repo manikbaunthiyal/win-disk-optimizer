@@ -1,11 +1,26 @@
 # win-disk-optimizer
 
 [![CI](https://github.com/manikbaunthiyal/win-disk-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/manikbaunthiyal/win-disk-optimizer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/manikbaunthiyal/win-disk-optimizer)](https://github.com/manikbaunthiyal/win-disk-optimizer/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B%20%7C%207%2B-5391FE)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-Self-contained, rule-based Windows `C:` disk analyzer, cleaner, and cache relocator. **Runs completely standalone on any Windows 10/11 machine with zero AI, zero cloud APIs, and zero external dependencies.**
+**Free up `C:` drive space on Windows 10 and Windows 11 safely—with zero AI, zero telemetry, and zero external dependencies.**
+
+`win-disk-optimizer` is a standalone, rule-based PowerShell disk cleanup and storage analyzer that detects hidden bloat built-in Windows Disk Cleanup (`cleanmgr`) misses—such as multi-gigabyte orphaned `.msi`/`.msp` patches in `C:\Windows\Installer`, `WinSxS` Component Store leftovers, and heavy developer/AI caches (`.gradle`, Hugging Face models, `uv`, `Whisper`, `Cargo`, `Ollama`).
+
+## Why `win-disk-optimizer` vs. Built-In Disk Cleanup?
+
+| Storage Problem | Windows `cleanmgr` | `win-disk-optimizer` |
+|---|---|---|
+| Orphaned `.msi`/`.msp` patches in `C:\Windows\Installer` | Not scanned | Cross-checks Windows Installer COM + Registry + `MsiPatchMetadata` |
+| Heavy `.gradle`, `huggingface`, `uv`, `whisper`, `cargo` caches | Not scanned | Relocates off `C:` with env vars + zero-byte NTFS junctions |
+| Browser & Electron HTTP caches (Chrome, Edge, Brave, Discord, Steam, Epic) | Partial (Edge/IE only) | Multi-profile cache cleanup **without touching cookies or logins** |
+| Unused app updaters (`Adobe\ARM`, `PowerToys\Updates`, `*-updater`) | Not scanned | Detected and explained with confidence level |
+| `DISM` `WinSxS` + Windows Update + WER + Temp cleanup | Manual / limited | Automated with pending-reboot detection & `-BackupDir` safety |
+
+## Rule-Based Classification Engine
 
 A built-in deterministic rule engine ([DiskOptimizer.Rules.psm1](src/DiskOptimizer.Rules.psm1)) inspects your system and automatically classifies every finding into clear, explainable categories:
 
@@ -58,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Optimize-Disk.ps1 -Mode Au
 To schedule weekly automatic safe cleanup via Windows Task Scheduler:
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File "D:\AI\win-disk-optimizer\Optimize-Disk.ps1" -Mode AutoSafe -SkipInstallerAudit'
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File "C:\path\to\win-disk-optimizer\Optimize-Disk.ps1" -Mode AutoSafe -SkipInstallerAudit'
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11am
 Register-ScheduledTask -TaskName 'WinDiskOptimizer-Weekly' -Action $action -Trigger $trigger -Description 'Safe weekly C: cache cleanup'
 ```
@@ -104,6 +119,15 @@ Hugging Face AI Models              RelocatableCache    0.00 GB  High    Already
 
 Summary -> Safe User Delete: 677.3 MB | Admin Cleanup: 15.39 GB | Relocate Off C: 0.00 GB
 ```
+
+## FAQ
+
+- **Why does DISM appear to pause at `5.2%` or `~20%`?**  
+  Windows' `Dism.exe /Online /Cleanup-Image /StartComponentCleanup` holds the console percentage while `TiWorker.exe` prunes `WinSxS` packages, drains catalogs, and archives logs (`C:\Windows\Logs\CBS\CBS.log`). If a Windows reboot is pending, it can take a few extra minutes—do not close the window (or pass `-SkipDism` if you want to run only the orphaned installer and cache steps).
+- **Will browser or launcher cleanup log me out?**  
+  No. Rules only target `Cache`, `Code Cache`, `GPUCache`, `DawnCache`, and `GrShaderCache`—never `Cookies`, `Login Data`, `Bookmarks`, or `History`.
+- **Can I undo a cache relocation back to `C:`?**  
+  Yes. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Move-CacheToDrive.ps1 -DestinationRoot D:\Caches -Keys gradle -Restore`.
 
 ## Contributing & Security
 
